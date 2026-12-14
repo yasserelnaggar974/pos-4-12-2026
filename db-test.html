@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pharma cash — db self-test</title>
+  <style>
+    body{font:16px/1.7 Tahoma,sans-serif;max-width:720px;margin:24px auto;padding:0 16px;background:#EAF2F0;color:#10302B}
+    h1{font-size:20px} li{list-style:none;padding:4px 10px;margin:3px 0;border-radius:8px;background:#fff}
+    .pass::before{content:"✔ ";color:#0B7A65} .fail{background:#FDE4E1;color:#B3261E} .fail::before{content:"✘ "}
+    #sum{font-weight:700;margin-top:14px}
+  </style>
+</head>
+<body>
+  <h1>اختبار طبقة البيانات (db.js)</h1>
+  <p>يعمل على قاعدة بيانات تجريبية منفصلة ولا يمس بياناتك الحقيقية.</p>
+  <ul id="out" style="padding:0"></ul>
+  <div id="sum">جارٍ التشغيل…</div>
+
+  <script>window.PHARMA_DB_NAME = 'pharmacash_test';</script>
+  <script src="db.js"></script>
+  <script>
+    const out = document.getElementById('out');
+    let pass = 0, bad = 0;
+    const ok = (name, cond) => {
+      cond ? pass++ : bad++;
+      const li = document.createElement('li');
+      li.className = cond ? 'pass' : 'fail'; li.textContent = name; out.appendChild(li);
+    };
+    const throws = async (name, code, fn) => {
+      try { await fn(); ok(name + ' (no error thrown)', false); }
+      catch (e) { ok(name, e.message === code); }
+    };
+
+    (async () => {
+      try {
+        await new Promise(r => { const q = indexedDB.deleteDatabase('pharmacash_test'); q.onsuccess = q.onerror = q.onblocked = r; });
+        const y = new Date().getFullYear();
+
+        const s = await DB.saveSettings({ pharmacy_name: 'تجربة', branch_name: 'فرع 1' });
+        ok('settings saved with branch_id', s.pharmacy_name === 'تجربة' && !!s.branch_id);
+
+        await DB.importDrugs([
+          { commercial_name_en: 'PANADOL EXTRA 48 F.C. TABS.', commercial_name_ar: 'بانادول إكسترا', scientific_name: 'CAFFEINE+PARACETAMOL', manufacturer: 'GSK', price_egp: '' },
+          { commercial_name_en: 'AUGMENTIN 1 GM', commercial_name_ar: 'أوجمنتين', scientific_name: 'AMOXICILLIN+CLAVULANIC ACID', price_egp: 150 }
+        ]);
+        ok('drug import count', (await DB.drugCount()) === 2);
+        ok('search by Arabic name', (await DB.searchDrugs('بانادول')).length === 1);
+        ok('search ignores hamza (اوجمنتين)', (await DB.searchDrugs('اوجمنتين')).length === 1);
+        ok('search by active ingredient', (await DB.searchDrugs('paracetamol')).length === 1);
+
+        const pan = await DB.addItem({ type: 'medicine', name_ar: 'بانادول إكسترا', sell_price: 60, min_qty: 5, barcode: '6221000000011' });
+        ok('find item by barcode', (await DB.findByBarcode('6221000000011')).id === pan.id);
+        ok('unknown barcode returns null', (await DB.findByBarcode('999')) === null);
+        const soap = await DB.addItem({ type: 'cosmetic', name_ar: 'صابون', sell_price: 20 });
+        await throws('duplicate barcode rejected', 'BARCODE_TAKEN', () => DB.linkBarcode('6221000000011', soap.id));
+        await DB.linkBarcode('555', soap.id);
+        ok('learn new barcode for existing item', (await DB.findByBarcode('555')).id === soap.id);
+
+        await DB.receiveStock({ item_id: pan.id, qty: 3, expiry: (y + 1) + '-06', cost_price: 40 });
+        await DB.receiveStock({ item_id: pan.id, qty: 10, expiry: (y + 2) + '-06', cost_price: 42 });
+        await DB.receiveStock({ item_id: pan.id, qty: 7, expiry: '2020-01', cost_price: 30 });
+        let st = (await DB.getStock()).find(x => x.id === pan.id);
+        ok('stock excludes expired lot (13 sellable, 7 expired)', st.qty === 13 && st.expired_qty === 7);
+
+        const sale = await DB.createSale({ pay_type: 'نقدي', lines: [{ item_id: pan.id, qty: 5 }] });
+        ok('sale total and invoice number 1', sale.total === 300 && sale.number === 1);
+        ok('earliest-expiry lot sold first (3 + 2)', sale.items.length === 2 && sale.items[0].qty === 3 && sale.items[1].qty === 2);
+        st = (await DB.getStock()).find(x => x.id === pan.id);
+        ok('stock after sale = 8', st.qty === 8);
+
+        await throws('overselling rejected (expired lot not usable)', 'INSUFFICIENT_STOCK', () => DB.createSale({ lines: [{ item_id: pan.id, qty: 9 }] }));
+        st = (await DB.getStock()).find(x => x.id === pan.id);
+        ok('failed sale rolled back, stock still 8', st.qty === 8);
+
+        const sale2 = await DB.createSale({ pay_type: 'آجل', discount: 10, lines: [{ item_id: pan.id, qty: 1 }] });
+        ok('next invoice is 2 (counter rolled back on failure), discount applied', sale2.number === 2 && sale2.total === 50);
+
+        await DB.receiveStock({ item_id: soap.id, qty: 4, expiry: (y + 1) + '-01', cost_price: 10 });
+        const c = await DB.addCompound({ prescription_ref: 'RX-1', ingredients: [{ item_id: soap.id, qty: 2 }], price: 35 });
+        ok('compound deducts its ingredients', (await DB.getStock()).find(x => x.id === soap.id).qty === 2);
+        const s3 = await DB.createSale({ lines: [{ compound_id: c.id }] });
+        ok('compound sold on an invoice', s3.total === 35 && s3.number === 3);
+
+        await DB.receiveStock({ item_id: soap.id, qty: 1, expiry: (y + 1) + '-01', cost_price: 10, kind: 'return', note: 'مرتجع' });
+        ok('customer return adds stock', (await DB.getStock()).find(x => x.id === soap.id).qty === 3);
+        ok('movements are logged', (await DB.getMoves(soap.id)).some(m => m.kind === 'return'));
+        await DB.removeStock({ item_id: pan.id, qty: 7, note: 'منتهي', includeExpired: true });
+        ok('expired lot can be written off', (await DB.getStock()).find(x => x.id === pan.id).expired_qty === 0);
+        await DB.unlinkBarcode('555');
+        ok('barcode can be removed', (await DB.findByBarcode('555')) === null);
+        await throws('cannot delete item that still has stock', 'HAS_STOCK', () => DB.archiveItem(soap.id));
+        await DB.removeStock({ item_id: soap.id, qty: 3 });
+        await DB.archiveItem(soap.id);
+        ok('deleted item is hidden from stock', !(await DB.getStock()).some(x => x.id === soap.id));
+
+        const cream = await DB.addItem({ type: 'cosmetic', name_ar: 'كريم', name_en: 'Cream', sell_price: 100, barcode: '888' });
+        await DB.receiveStock({ item_id: cream.id, qty: 2, expiry: (y + 1) + '-03', cost_price: 50, sell_price: 90 });
+        await DB.receiveStock({ item_id: cream.id, qty: 5, expiry: (y + 2) + '-03', cost_price: 60 });
+        const cs = (await DB.getStock()).find(x => x.id === cream.id);
+        ok('next price = earliest shipment price (90), 2 shipments', cs.price_now === 90 && cs.lots.length === 2);
+        const cs1 = await DB.createSale({ lines: [{ item_id: cream.id, qty: 3 }] });
+        ok('each shipment priced separately (2 x 90 + 1 x 100)', cs1.subtotal === 280 && cs1.items.length === 2);
+        ok('invoice line keeps English name and barcode', cs1.items[0].name_en === 'Cream' && cs1.items[0].barcode === '888');
+        const insSale = await DB.createSale({ pay_type: 'تأمين', lines: [{ item_id: cream.id, qty: 1 }], insurance_company: 'شركة س', client_code: 'C1', client_name: 'أحمد', co_pay_percent: 20 });
+        ok('insurance: client pays 20% of the invoice', insSale.total === 20 && insSale.co_pay_percent === 20);
+        await throws('insurance needs company, code and name', 'INSURANCE_INFO_REQUIRED', () => DB.createSale({ pay_type: 'تأمين', lines: [{ item_id: cream.id, qty: 1 }], insurance_company: 'x', client_code: '', client_name: 'y', co_pay_percent: 10 }));
+        await throws('insurance needs a co-pay value (empty is not 0%)', 'BAD_COPAY', () => DB.createSale({ pay_type: 'تأمين', lines: [{ item_id: cream.id, qty: 1 }], insurance_company: 'x', client_code: '1', client_name: 'y', co_pay_percent: '' }));
+        ok('failed insurance sales did not use stock', (await DB.getStock()).find(x => x.id === cream.id).qty === 3);
+
+        const bk = await DB.exportAll();
+        ok('backup contains 5 sales', bk.stores.sales.length === 5);
+        await DB.importAll(bk);
+        ok('restore keeps sales and settings', (await DB.lastSales()).length === 5 && (await DB.getSettings()).pharmacy_name === 'تجربة');
+      } catch (e) {
+        ok('unexpected error: ' + e.message, false); console.error(e);
+      }
+      document.getElementById('sum').textContent = bad ? `فشل ${bad} اختبار — نجح ${pass}` : `نجحت كل الاختبارات (${pass})`;
+    })();
+  </script>
+</body>
+</html>

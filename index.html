@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M33.95 9A18 18 0 1 0 33.95 39A16 16 0 0 1 33.95 9Z' fill='%23D7263D'/%3E%3C/svg%3E">
+  <title>Pharma cash | برنامج بيع ومتابعة المخزون لصيدلية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ الشريط الجانبي ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="34" height="34"><path d="M33.95 9A18 18 0 1 0 33.95 39A16 16 0 0 1 33.95 9Z" fill="#D7263D"/></svg></span>
+      <div>
+        <h1>Pharma cash</h1>
+        <p id="brandPharm">بيع ومتابعة المخزون</p>
+        <p id="brandBranch"></p>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="القائمة الرئيسية">
+      <button class="nav-btn active" data-view="sell"><span class="ic">🛒</span>بيع</button>
+      <button class="nav-btn" data-view="search"><span class="ic">🔍</span>بحث</button>
+      <button class="nav-btn" data-view="add"><span class="ic">➕</span>إدخال صنف</button>
+      <button class="nav-btn" data-view="stock"><span class="ic">📦</span>عرض المخزون</button>
+      <button class="nav-btn" data-view="invoice"><span class="ic">🧾</span>طباعة الفاتورة</button>
+      <button class="nav-btn" data-view="settings"><span class="ic">⚙️</span>الإعدادات</button>
+    </nav>
+
+    <div class="side-foot">
+      <span class="dot"></span> الكاشير: <b id="cashierName">المستخدم</b>
+    </div>
+  </aside>
+
+  <!-- ============ المحتوى ============ -->
+  <main class="main">
+
+    <header class="topbar">
+      <h2 id="viewTitle">بيع</h2>
+      <div class="top-actions">
+        <span class="pill" id="payBadge">نقدي</span>
+        <time id="clock" class="clock"></time>
+      </div>
+    </header>
+
+    <!-- ---------- بيع ---------- -->
+    <section class="view active" id="view-sell">
+      <div class="grid-sell">
+
+        <div class="card scanner-card">
+          <h3>مسح الباركود</h3>
+          <div class="scanner" aria-hidden="true">
+            <div class="bars"></div>
+            <span class="corner c1"></span><span class="corner c2"></span>
+            <span class="corner c3"></span><span class="corner c4"></span>
+            <div class="laser"></div>
+          </div>
+          <div class="code-row">
+            <input id="barcodeInput" class="input big-in" dir="auto" autocomplete="off" placeholder="باركود أو اسم الصنف">
+            <button class="btn primary" id="addByCode">إضافة</button>
+          </div>
+          <div class="suggest" id="sellSuggest" hidden></div>
+          <p class="notice" id="sellNotice" hidden></p>
+          <p class="hint">امسح الباركود، أو اكتب جزءًا من اسم الصنف واختر من القائمة (الأسهم + Enter).</p>
+        </div>
+
+        <div class="card cart-card">
+          <h3>سلة البيع</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الصنف</th><th>السعر</th><th>الكمية</th><th>الإجمالي</th><th></th></tr></thead>
+              <tbody id="cartBody"><tr><td colspan="5" class="hint">السلة فارغة. امسح باركود أو اكتب اسم صنف.</td></tr></tbody>
+            </table>
+          </div>
+
+          <div class="customer-row" id="customerRow" hidden>
+            <label>اسم العميل<input class="input" id="customerName" placeholder="مطلوب للبيع الآجل"></label>
+          </div>
+
+          <!-- نوع المحاسبة: داخل شاشة البيع مباشرة -->
+          <div class="pay-inline">
+            <label>نوع المحاسبة
+              <select class="input" id="payTypeSelect">
+                <option value="نقدي">نقدي</option>
+                <option value="آجل">آجل</option>
+                <option value="تأمين">تأمين</option>
+                <option value="بطاقة">بطاقة</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- حقول التأمين: تظهر فقط عند اختيار "تأمين" -->
+          <div class="insurance-fields" id="insuranceFields" hidden>
+            <label>شركة التأمين
+              <input class="input" id="insCompany" placeholder="اسم شركة التأمين">
+            </label>
+            <label>كود العميل
+              <input class="input" id="insClientCode" inputmode="numeric" dir="ltr" placeholder="رقم كود العميل">
+            </label>
+            <label>اسم العميل (تأمين)
+              <input class="input" id="insClientName" placeholder="اسم العميل">
+            </label>
+            <div class="photo-prompt">
+              <p class="hint">📷 يرجى تصوير كارت التأمين / هوية العميل (اختياري)</p>
+              <input type="file" accept="image/*" capture="environment" id="insCardPhoto">
+            </div>
+          </div>
+
+          <div class="totals">
+            <div><span>المجموع</span><b id="cartSub">0.00</b></div>
+
+            <!-- الخصم: يظهر لغير التأمين -->
+            <div id="discountRow"><span>الخصم (مبلغ أو %)</span>
+              <input class="input disc" id="cartDisc" inputmode="decimal" dir="ltr" placeholder="0">
+            </div>
+
+            <!-- نسبة تحمل العميل: تظهر فقط للتأمين -->
+            <div id="coPayRow" hidden>
+              <span>نسبة تحمل العميل %</span>
+              <input class="input disc" id="cartCoPay" inputmode="numeric" type="number"
+                     min="0" max="100" dir="ltr" placeholder="0">
+            </div>
+
+            <div class="grand"><span>الصافي</span><b id="cartTotal">0.00 <small>ج.م</small></b></div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost" id="clearCart">إلغاء الفاتورة</button>
+            <button class="btn ghost" id="finishNoPrint">إتمام بدون طباعة</button>
+            <button class="btn primary big" id="finishPrint">إتمام وطباعة الفاتورة</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ---------- بحث ---------- -->
+    <section class="view" id="view-search">
+      <div class="card">
+        <div class="code-row">
+          <input id="searchInput" class="input" type="search" placeholder="ابحث بالاسم أو الباركود أو المادة الفعالة">
+          <button class="btn primary">بحث</button>
+        </div>
+        <div class="chips">
+          <button class="chip on" data-scope="all">الكل</button>
+          <button class="chip" data-scope="items">أصنافي</button>
+          <button class="chip" data-scope="drugs">كتالوج الأدوية</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>النوع</th><th>الصنف</th><th>السعر</th><th>المتاح</th><th></th></tr></thead>
+            <tbody id="searchBody"><tr><td colspan="5" class="hint">اكتب اسم الدواء أو المادة الفعالة أو الباركود للبحث.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- إدخال صنف ---------- -->
+    <section class="view" id="view-add">
+      <div class="grid-sell">
+        <div class="card scanner-card">
+          <h3>شاشة الباركود</h3>
+          <div class="scanner" aria-hidden="true">
+            <div class="bars"></div>
+            <span class="corner c1"></span><span class="corner c2"></span>
+            <span class="corner c3"></span><span class="corner c4"></span>
+            <div class="laser"></div>
+          </div>
+          <input id="newBarcode" class="input code" inputmode="numeric" autocomplete="off"
+                 placeholder="باركود الصنف (مسح أو إدخال يدوي)">
+          <p class="hint">بعد قراءة الكود يتم تعبئة الخانة تلقائيًا ثم الانتقال إلى اسم الصنف.</p>
+        </div>
+
+        <form class="card form" id="itemForm" onsubmit="return false">
+          <h3>بيانات الصنف</h3>
+          <p class="notice" id="itemMode" hidden></p>
+          <label>اسم الصنف<input class="input" id="itemName" autocomplete="off" placeholder="اكتب للبحث في الأدوية وأصنافك">
+            <div class="suggest" id="itemSuggest" hidden></div>
+          </label>
+          <div class="two">
+            <label>سعر البيع<input class="input" id="itemPrice" type="number" step="0.01" min="0"></label>
+            <label>سعر الشراء<input class="input" id="itemCost" type="number" step="0.01" min="0"></label>
+          </div>
+          <div class="two">
+            <label>الكمية<input class="input" id="itemQty" type="number" min="0"></label>
+            <label>الصلاحية (شهر/سنة)<input class="input" id="itemExp" type="month" placeholder="2027-04"></label>
+          </div>
+          <label>نوع الصنف
+            <select class="input" id="itemType">
+              <option value="medicine">دواء</option><option value="cosmetic">مستحضرات تجميل</option>
+              <option value="baby">منتجات أطفال</option><option value="supply">مستلزمات</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button type="reset" class="btn ghost">مسح الحقول</button>
+            <button type="submit" class="btn primary big" id="saveItem">حفظ الصنف</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ---------- عرض المخزون ---------- -->
+    <section class="view" id="view-stock">
+      <div class="stats">
+        <div class="stat"><span>عدد الأصناف</span><b id="statCount">0</b></div>
+        <div class="stat warn"><span>أوشكت على النفاد</span><b id="statLow">0</b></div>
+        <div class="stat bad"><span>قاربت على الانتهاء أو منتهية</span><b id="statExp">0</b></div>
+        <div class="stat"><span>قيمة المخزون (بسعر الشراء)</span><b id="statValue">0 <small>ج.م</small></b></div>
+      </div>
+      <div class="card">
+        <input class="input" id="stockFilter" type="search" placeholder="ابحث في المخزون بالاسم أو الباركود" style="margin-bottom:14px">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th></th><th>الباركود</th><th>الصنف</th><th>الكمية</th><th>الصلاحية</th><th>الحالة</th><th></th></tr></thead>
+            <tbody id="stockBody"><tr><td colspan="7" class="hint">لا توجد أصناف بعد. أضف أول صنف من شاشة إدخال صنف.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- طباعة الفاتورة ---------- -->
+    <section class="view" id="view-invoice">
+      <div class="card invoice-wrap">
+        <div class="no-print pick" id="invPickWrap" hidden>
+          <label>اختر فاتورة سابقة<select class="input" id="invPicker"></select></label>
+        </div>
+        <article class="invoice" id="invoicePaper">
+          <header>
+            <h3 id="invPharm">Pharma cash</h3>
+            <p class="muted" id="invBranch"></p>
+            <p>فاتورة بيع رقم <b id="invNumber">—</b></p>
+            <p class="muted" id="invoiceDate"></p>
+          </header>
+          <table>
+            <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+            <tbody id="invBody"><tr><td colspan="4" class="hint">لا توجد فاتورة بعد.</td></tr></tbody>
+          </table>
+          <div class="totals">
+            <div><span>المجموع</span><b id="invSub">0.00</b></div>
+            <div id="invDiscRow" hidden><span id="invDiscLabel">الخصم</span><b id="invDisc">0.00</b></div>
+            <div class="grand"><span>الصافي</span><b id="invTotal">0.00 ج.م</b></div>
+          </div>
+          <p class="muted center" id="invMeta"></p>
+          <p class="muted center">شكرًا لزيارتكم، نتمنى لكم الشفاء العاجل</p>
+        </article>
+        <div class="actions">
+          <button class="btn ghost" data-view="sell">رجوع للبيع</button>
+          <button class="btn primary big" id="printBtn">🖨️ طباعة الفاتورة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- الإعدادات ---------- -->
+    <section class="view" id="view-settings">
+      <form class="card form settings" id="settingsForm" onsubmit="return false">
+        <h3>بيانات الصيدلية والفرع</h3>
+        <div class="two">
+          <label>اسم الصيدلية<input class="input" id="setPharm" placeholder="مثال: صيدلية الشفاء"></label>
+          <label>اسم الفرع<input class="input" id="setBranch" placeholder="مثال: فرع مدينة نصر"></label>
+        </div>
+        <div class="two">
+          <label>كود الفرع<input class="input" id="setBranchCode" placeholder="01"></label>
+          <label>رقم الهاتف<input class="input" id="setPhone" type="tel" dir="ltr"></label>
+        </div>
+        <label>العنوان<input class="input" id="setAddress"></label>
+        <label>اسم الكاشير<input class="input" id="setCashier"></label>
+        <p class="hint">تُحفظ هذه البيانات على هذا الجهاز وتظهر في القائمة الجانبية وعلى الفاتورة. لكل فرع معرّف داخلي مستقل يسهّل الربط بين الفروع لاحقًا.</p>
+        <div class="actions"><button type="submit" class="btn primary big" id="saveSettings">حفظ الإعدادات</button></div>
+      </form>
+
+      <!-- ============ NEW: ملف البيانات ============ -->
+      <div class="card settings" id="dataCard">
+        <h3>ملف البيانات</h3>
+        <p class="hint">تُحفظ نسخة احتياطية تلقائية بعد كل تغيير (في الذاكرة المحلية)، ويمكن ربط مجلد على الجهاز لحفظ ستة ملفات JSON كاملة — تشمل المبيعات حسب نوع الدفع — لسهولة التقارير والاستعادة.</p>
+
+        <div class="data-status" id="dataStatus">
+          <div class="data-row"><span class="data-label">الحالة:</span><b id="dataFolderState" class="data-value">—</b></div>
+          <div class="data-row"><span class="data-label">آخر حفظ:</span><b id="dataLastSaved" class="data-value">—</b></div>
+          <div class="data-row"><span class="data-label">النسخة المحلية:</span><span id="dataMirrorInfo" class="data-value">—</span></div>
+        </div>
+
+        <div class="actions wrap">
+          <button type="button" class="btn ghost" id="btnSaveNow">حفظ نسخة الآن</button>
+          <button type="button" class="btn primary" id="btnLinkFolder">ربط مجلد للحفظ التلقائي</button>
+          <button type="button" class="btn ghost" id="btnUnlinkFolder" hidden>إلغاء الربط</button>
+          <button type="button" class="btn ghost" id="btnQuickRestore">استعادة سريعة من الذاكرة</button>
+          <label class="btn ghost" for="restoreFilesInput">استعادة كاملة من الملفات…</label>
+          <input type="file" id="restoreFilesInput" webkitdirectory directory multiple hidden>
+        </div>
+        <p class="hint" id="dataNoFSA" hidden>متصفحك لا يدعم الحفظ التلقائي في مجلد — استخدم زر «حفظ نسخة الآن» لتنزيل الملفات.</p>
+      </div>
+
+      <div class="card settings" id="drugCard">
+        <h3>قاعدة بيانات الأدوية المصرية</h3>
+        <p class="hint" id="drugStatus">لم يتم التحميل بعد.</p>
+        <div class="progress"><i id="drugBar"></i></div>
+        <div class="actions">
+          <label class="btn ghost" for="drugFile">اختيار ملف يدويًا</label>
+          <input type="file" id="drugFile" accept=".json,.csv" hidden>
+          <button class="btn primary" id="loadDrugs">تحميل قاعدة الأدوية</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<dialog id="editDlg" class="dlg">
+  <header class="dlg-head"><h3 id="editTitle">تعديل صنف</h3><button type="button" class="icon-btn" id="editClose" aria-label="إغلاق">✕</button></header>
+  <div class="dlg-body">
+    <section class="dlg-sec">
+      <h4>بيانات الصنف</h4>
+      <div class="two">
+        <label>الاسم بالعربي<input class="input" id="edNameAr"></label>
+        <label>الاسم بالإنجليزي<input class="input" id="edNameEn" dir="ltr"></label>
+      </div>
+      <div class="two">
+        <label>نوع الصنف
+          <select class="input" id="edType">
+            <option value="medicine">دواء</option><option value="cosmetic">مستحضرات تجميل</option>
+            <option value="baby">منتجات أطفال</option><option value="supply">مستلزمات</option>
+          </select>
+        </label>
+        <label>سعر البيع<input class="input" id="edPrice" type="number" step="0.01" min="0"></label>
+      </div>
+      <div class="two">
+        <label>حد التنبيه (أقل كمية)<input class="input" id="edMin" type="number" min="0"></label>
+        <label>إضافة باركود
+          <span class="code-row"><input class="input" id="edNewCode" dir="ltr" autocomplete="off"><button type="button" class="btn ghost" id="edAddCode">إضافة</button></span>
+        </label>
+      </div>
+      <div class="seg-row" id="edCodes"></div>
+      <div class="actions">
+        <button type="button" class="btn danger" id="edDelete">حذف الصنف</button>
+        <button type="button" class="btn primary" id="edSave">حفظ البيانات</button>
+      </div>
+    </section>
+    <section class="dlg-sec">
+      <h4>حركة المخزون <small id="edStockInfo"></small></h4>
+      <div class="seg-row" id="edMoveType">
+        <button type="button" class="seg on" data-move="receive">شحنة جديدة</button>
+        <button type="button" class="seg" data-move="return">مرتجع من عميل</button>
+        <button type="button" class="seg" data-move="remove">إنقاص (تالف / جرد / منتهي)</button>
+      </div>
+      <div class="two">
+        <label>الكمية<input class="input" id="edQty" type="number" min="1"></label>
+        <label id="edExpWrap">الصلاحية (شهر/سنة)<input class="input" id="edExp" type="month" placeholder="2027-04"></label>
+      </div>
+      <div class="two">
+        <label id="edCostWrap">سعر الشراء للوحدة<input class="input" id="edCost" type="number" step="0.01" min="0"></label>
+        <label id="edSellPriceWrap">سعر البيع لهذه الدفعة (اختياري)
+          <input class="input" id="edSellPrice" type="number" step="0.01" min="0" placeholder="اتركه فارغًا لاستخدام سعر الصنف">
+        </label>
+      </div>
+      <label>ملاحظة / السبب<input class="input" id="edNote" placeholder="مثال: شحنة المورد"></label>
+      <div class="actions"><button type="button" class="btn primary" id="edMove">تسجيل الحركة</button></div>
+      <div class="table-wrap">
+        <table class="mini"><thead><tr><th>الدفعة (الصلاحية)</th><th>الكمية</th><th>سعر الشراء</th><th>سعر البيع</th></tr></thead><tbody id="edBatches"></tbody></table>
+      </div>
+      <p class="hint" id="edMoves"></p>
+    </section>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
